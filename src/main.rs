@@ -251,17 +251,23 @@ pub fn main() -> Result<(), std::io::Error> {
 
     if let Some(output_file) = &output_file {
       let mut code = res.code;
-      if cli_args.sourcemap {
-        if let Some(map_buf) = map {
-          let map_filename = output_file.to_string_lossy() + ".map";
-          code += &format!("\n/*# sourceMappingURL={} */\n", map_filename);
-          fs::write(map_filename.as_ref(), map_buf)?;
-        }
-      }
-
       if let Some(p) = output_file.parent() {
         fs::create_dir_all(p)?
       };
+
+      if cli_args.sourcemap {
+        if let Some(map_buf) = map {
+          let mut map_path = output_file.as_os_str().to_owned();
+          map_path.push(".map");
+          let map_path = Path::new(&map_path);
+          // The map is written next to the output file, and sourceMappingURL is
+          // resolved relative to the CSS file, so it must be just the file name.
+          let map_url = map_path.file_name().unwrap_or(map_path.as_os_str()).to_string_lossy();
+          code += &format!("\n/*# sourceMappingURL={} */\n", map_url);
+          fs::write(map_path, map_buf)?;
+        }
+      }
+
       fs::write(output_file, code.as_bytes())?;
 
       if let Some(css_modules) = &cli_args.css_modules {

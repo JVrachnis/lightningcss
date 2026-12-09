@@ -434,16 +434,66 @@ fn sourcemap() -> Result<(), Box<dyn std::error::Error>> {
   cmd.arg("--sourcemap");
   cmd.assert().success();
 
-  outfile.assert(predicate::str::contains(&format!(
-    "/*# sourceMappingURL={}.map */",
-    outfile.path().to_str().unwrap()
-  )));
+  outfile.assert(predicate::str::contains("/*# sourceMappingURL=out.css.map */"));
   let mapfile = outdir.child("out.css.map");
   mapfile.assert(predicate::str::contains(r#""version":3"#));
   mapfile.assert(predicate::str::contains(r#""sources":["test.css"]"#));
   mapfile.assert(predicate::str::contains(
     r#""mappings":"AACM;;;;AAIA;;;;AAIA;;;;;;;;;;AAKA;;;;AAIA;;;;AAIA""#,
   ));
+
+  Ok(())
+}
+
+#[test]
+fn sourcemap_output_file_in_missing_subdirectory() -> Result<(), Box<dyn std::error::Error>> {
+  let dir = assert_fs::TempDir::new()?;
+  dir.child("src/test.css").write_str(".foo { color: red }")?;
+  let mut cmd = Command::cargo_bin("lightningcss")?;
+  cmd.current_dir(dir.path());
+  cmd.arg(std::path::Path::new("src").join("test.css"));
+  cmd.arg("-o").arg(std::path::Path::new("dist").join("out.css"));
+  cmd.arg("--sourcemap");
+  cmd.assert().success();
+
+  let outfile = dir.child("dist/out.css");
+  outfile.assert(predicate::str::contains("/*# sourceMappingURL=out.css.map */"));
+  outfile.assert(predicate::str::contains("dist").not());
+  dir
+    .child("dist/out.css.map")
+    .assert(predicate::str::contains(r#""version":3"#));
+
+  Ok(())
+}
+
+#[test]
+fn sourcemap_output_dir() -> Result<(), Box<dyn std::error::Error>> {
+  let dir = assert_fs::TempDir::new()?;
+  dir.child("test.css").write_str(".foo { color: red }")?;
+  let mut cmd = Command::cargo_bin("lightningcss")?;
+  cmd.current_dir(dir.path());
+  cmd.arg("test.css");
+  cmd.arg("--output-dir").arg(std::path::Path::new("build").join("css"));
+  cmd.arg("--sourcemap");
+  cmd.assert().success();
+
+  let outfile = dir.child("build/css/test.css");
+  outfile.assert(predicate::str::contains("/*# sourceMappingURL=test.css.map */"));
+  outfile.assert(predicate::str::contains("build").not());
+  dir
+    .child("build/css/test.css.map")
+    .assert(predicate::str::contains(r#""version":3"#));
+
+  Ok(())
+}
+
+#[test]
+fn sourcemap_requires_output() -> Result<(), Box<dyn std::error::Error>> {
+  let infile = test_file()?;
+  let mut cmd = Command::cargo_bin("lightningcss")?;
+  cmd.arg(infile.path());
+  cmd.arg("--sourcemap");
+  cmd.assert().failure();
 
   Ok(())
 }
